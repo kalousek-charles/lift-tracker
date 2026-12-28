@@ -356,7 +356,13 @@ $('gform').addEventListener('submit',e=>{e.preventDefault();const k=num($('gk').
 let seen=get('seen','');function roll(){const t=today();if(t===seen)return;if(active()||open||!calm())return;seen=t;put('seen',t);draft={};put('draft',draft);wk=null;const was=day;day=nextDay();if(was!=null)show()}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&P.length)roll()});setInterval(()=>P.length&&!document.hidden&&(roll(),view==='lift'&&head()),30000);
 // rest timer
-let ac=null;const beep=()=>{try{for(const t of[0,.25,.5]){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;g.gain.value=.2;o.connect(g).connect(ac.destination);o.start(ac.currentTime+t);o.stop(ac.currentTime+t+.15)}}catch{}try{navigator.vibrate?.([200,100,200])}catch{}};
+let ac=null;
+// rest over: a low synth swell, then three rising notes with a short echo
+function chime(a){const t=a.currentTime+.03,out=a.createDynamicsCompressor(),mix=a.createGain(),dl=a.createDelay(1),fb=a.createGain();mix.gain.value=.55;dl.delayTime.value=.19;fb.gain.value=.32;mix.connect(out);mix.connect(dl);dl.connect(fb);fb.connect(dl);fb.connect(out);out.connect(a.destination);
+  const note=(f,at,len,vol,open)=>{const lp=a.createBiquadFilter(),g=a.createGain();lp.type='lowpass';lp.Q.value=5;lp.frequency.setValueAtTime(250,t+at);lp.frequency.exponentialRampToValueAtTime(open,t+at+len*.35);lp.frequency.exponentialRampToValueAtTime(350,t+at+len);g.gain.setValueAtTime(.0001,t+at);g.gain.exponentialRampToValueAtTime(vol,t+at+Math.min(.05,len*.2));g.gain.exponentialRampToValueAtTime(.0001,t+at+len);lp.connect(g).connect(mix);
+    for(const d of[-9,0,9]){const o=a.createOscillator();o.type='sawtooth';o.frequency.value=f;o.detune.value=d;o.connect(lp);o.start(t+at);o.stop(t+at+len+.05)}};
+  note(73.42,0,1.5,.3,900);note(146.83,.05,1.3,.2,1400);note(293.66,.3,.35,.3,3200);note(440,.48,.35,.3,3800);note(587.33,.66,.8,.32,4600)}
+const beep=()=>{try{chime(ac)}catch{}try{navigator.vibrate?.([120,80,120,80,260])}catch{}};
 let span=1;function rest(s){span=s||1;end=s?Date.now()+s*1000:0;put('end',end);if(s)try{ac??=new AudioContext;ac.resume()}catch{}tick()}
 let over=0;function tick(){const l=Math.ceil((end-Date.now())/1000);if(end&&l<=0){if(l>-3)beep();over=Date.now()+1e4;end=0;put('end',0)}const go=!end&&Date.now()<over;$('timer').hidden=!end&&!go&&view!=='lift';$('run').hidden=!end;$('idle').hidden=!!end;$('timer').classList.toggle('go',go);$('ilabel').textContent=go?'Rest over':'Rest timer';$('drain').style.transform=`scaleX(${end?Math.min(1,(end-Date.now())/1000/span):0})`;if(end)$('clock').textContent=Math.floor(l/60)+':'+pad(l%60)}
 P.length&&setInterval(tick,500);$('plus').addEventListener('click',()=>{end+=30000;span+=30;put('end',end);tick()});$('skip').addEventListener('click',()=>rest(0));$('idle').addEventListener('click',e=>{const s=+e.target.dataset.r;if(s)rest(s)});
