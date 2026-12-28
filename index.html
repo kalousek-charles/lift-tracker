@@ -25,7 +25,7 @@ button{cursor:pointer;border:0;background:none;min-height:44px;touch-action:mani
 :focus-visible{outline:3px solid #fff;outline-offset:2px}
 .wrap{max-width:680px;margin:0 auto;padding-inline:16px}
 .day{position:relative;overflow:hidden;background:linear-gradient(#04080c 40%,color-mix(in srgb,var(--day) 16%,#04080c) 58%,#04080c);border-bottom:2px solid var(--day);box-shadow:0 0 18px var(--glow)}
-#floor{position:absolute;inset:auto 0 0;width:100%;height:54%}
+#floor{position:absolute;inset:auto 0 0;width:100%;height:46%}
 .scan::after{content:"";position:absolute;inset:0 auto 0 0;width:45%;background:linear-gradient(90deg,transparent,var(--glow),var(--day) 99%);opacity:.7;animation:scan .55s ease-out both;pointer-events:none}
 @keyframes scan{from{transform:translateX(-100%)}to{transform:translateX(260%);opacity:0}}
 #fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:8}
@@ -68,13 +68,14 @@ header h1{font-size:46px;color:var(--day);text-shadow:0 0 18px var(--glow)}
 .top button{color:var(--soft);text-decoration:underline;margin:-8px 0 0;flex:none}
 .goal{margin:2px 0 0;color:var(--soft)}
 .tip{margin:4px 0 0;font-weight:600;color:var(--day)}
+.up{margin-top:8px}
 .set{display:grid;grid-template-columns:20px minmax(0,1.25fr) minmax(0,1fr) 56px;gap:8px;align-items:center;margin-top:10px}
 .set>span{font-weight:600;color:var(--soft)}
-.num{display:grid;grid-template-columns:38px minmax(0,1fr) 38px;background:var(--field);border-radius:10px;align-items:center;height:50px;box-shadow:inset 0 0 0 1px var(--line)}
+.num{display:grid;grid-template-columns:32px minmax(0,1fr) 32px;background:var(--field);border-radius:10px;align-items:center;height:50px;box-shadow:inset 0 0 0 1px var(--line)}
 .num:focus-within{box-shadow:inset 0 0 0 1.5px var(--day),0 0 12px var(--glow)}.num input:focus-visible{outline:0}
 .num button{font-size:22px;height:50px;color:var(--soft)}
 .num input{width:100%;border:0;background:none;text-align:center;font-weight:600;font-size:19px;height:50px;padding:0;border-radius:6px}
-.num input::placeholder{color:var(--soft);font-weight:400;font-size:16px}
+.num input::placeholder{color:var(--soft);font-weight:400;font-size:14px}
 .log{height:50px;border-radius:10px;border:1.5px solid var(--day);color:var(--day);font-weight:600;padding:0}
 .on .log{box-shadow:0 0 12px var(--glow);background:var(--day);border-color:var(--day);color:var(--on)}
 .big{width:100%;min-height:54px;border-radius:12px;font-weight:600;font-size:18px;margin-top:22px;background:var(--day);color:var(--on);box-shadow:0 0 18px var(--glow)}
@@ -160,6 +161,7 @@ const nextDay=()=>{const a=active();if(a)return a[1].day;const c=plans(),t=today
 const when=id=>{const c=plans(),t=today();for(let i=0;i<15;i++){const d=plus(t,i);if(on(d,c)===id&&!(i===0&&did(d)))return i?i===1?'scheduled tomorrow':'scheduled '+nice(d):'scheduled today'}return''};
 // put a workout on a date; whatever was there moves a day later, until a rest day takes it
 function insert(c,d,id){for(let i=0;id&&i<21;i++){const was=on(d,c);c.over[d]=id;id=was;d=plus(d,1)}}
+const calm=()=>!document.activeElement?.closest?.('input,select');
 const cur=()=>{if(open&&S[open])return[open,S[open]];return sorted().find(([,s])=>!s.done&&s.day===day&&Date.now()-s.started<HALF)||[null,null]};
 const plan=()=>P.find(p=>p.id===day)||P[0];
 const say=t=>{$('note').hidden=!t;$('note').textContent=t||''};
@@ -171,13 +173,17 @@ function lastFor(x,name,before){for(const[id,s]of sorted()){if(s.started>=before
 function advise(e,name,before){const[id,,n,lo,hi,,st,w0]=e,l=lastFor(id,name,before);
   if(!l)return{w:name?null:w0,t:!name&&w0!=null?'Suggested start: '+w0+' lb':'Pick a weight that leaves 1–2 reps in reserve'};
   const w=Math.max(...l.sets.map(s=>s.w)),top=l.sets.length>=n&&l.sets.every(s=>s.r>=hi&&s.w===w),low=l.sets.filter(s=>s.r<lo).length>1;
-  return{w:top?w+st:w,t:top?'You hit '+hi+' on every set. Go up to '+(w+st)+' lb':low?'Stay at '+w+' lb, or drop 5–10%':'Stay at '+w+' lb and add a rep',l:nice(l.date)+': '+l.sets.map(s=>s.w+'×'+s.r).join(', ')}}
+  return{w,ws:l.sets.map(s=>s.w),up:top?w+st:null,t:top?'You hit '+hi+' on every set last time':low?'Stay at '+w+' lb, or drop 5–10%':'Stay at '+w+' lb and add a rep',l:nice(l.date)+': '+l.sets.map(s=>s.w+'×'+s.r).join(', ')}}
 
+// minutes of work left: 40 seconds a set, the planned rest, and 90 seconds to change stations
+const left=(p,s)=>p.x.reduce((m,e)=>{const n=Math.max(0,e[2]-Object.keys(s?.sets?.[e[0]]||{}).length);return m+(n?n*(40+e[5])/60+(n===e[2]?1.5:0):0)},0);
+function pace(p,s){const m=left(p,s);if(!s)return' · about '+Math.round(m+5)+' min';if(m<.1||s.done)return'';const over=Math.round((Date.now()-s.started)/6e4+6+m-60);
+  return' · about '+Math.max(1,Math.round(m))+' min left, done by '+new Date(Date.now()+m*6e4).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})+(over>4?'. That runs '+over+' min past an hour, so drop your last sets':'')}
 let plates=0,pday=null;function head(){const p=plan(),[id,s]=cur(),done=p.x.filter(e=>Object.keys(s?.sets?.[e[0]]||{}).length>=e[2]).length;
   document.documentElement.style.setProperty('--day',p.c);
   $('days').style.gridTemplateColumns=`repeat(${P.length},minmax(0,1fr))`;$('days').innerHTML=P.map(q=>`<button id="d-${q.id}" data-d="${q.id}" aria-pressed="${q.id===day}">${E(q.n)}</button>`).join('');
   $('title').textContent=p.n;
-  $('sub').textContent=open?'Editing '+nice(s.date):done+' of '+p.x.length+' exercises done'+(!s&&when(day)?' · '+when(day):'');
+  $('sub').textContent=open?'Editing '+nice(s.date):done+' of '+p.x.length+' exercises done'+pace(p,s)+(!s&&when(day)?' · '+when(day):'');
   const h=[92,84,76,66,54,44].concat(Array(4).fill(36));let g=`<rect x="0" y="52" width="360" height="8" rx="4" fill="${p.c}"/><rect x="98" y="42" width="8" height="28" rx="2" fill="${p.c}"/><rect x="254" y="42" width="8" height="28" rx="2" fill="${p.c}"/>`;
   p.x.forEach((e,i)=>{for(const x of[82-i*15,265+i*15])g+=`<rect x="${x}" y="${56-h[i]/2}" width="13" height="${h[i]}" rx="4" ${i<done?`${i>=plates&&pday===day?'class="pop" ':''}fill="${p.c}"`:`fill="none" stroke="${p.c}" stroke-width="1.5" stroke-dasharray="3 4" opacity=".7"`}/>`});
   $('bar').innerHTML=g;plates=done;pday=day;$('bar').setAttribute('aria-label','Barbell loaded with '+done+' of '+p.x.length+' plates, one per finished exercise');
@@ -185,11 +191,11 @@ let plates=0,pday=null;function head(){const p=plan(),[id,s]=cur(),done=p.x.filt
 
 function lift(){const p=plan(),[sid,s]=cur(),before=s?s.started:Infinity;
   $('list').innerHTML=p.x.map(e=>{const[x,n,c,lo,hi,rest]=e,nm=s?.names?.[x]||draft[day+'|'+x+'|name']||'',a=advise(e,nm,before),got=s?.sets?.[x]||{},k=Math.max(c,...Object.keys(got).map(i=>+i+1),draft[day+'|'+x+'|n']||0);
-    let rows='';for(let i=0;i<k;i++){const g=got[i],d=draft[day+'|'+x+'|'+i]||{},w=g?g.w:d.w??a.w??'',r=g?g.r:d.r??'';
+    let rows='';for(let i=0;i<k;i++){const g=got[i],d=draft[day+'|'+x+'|'+i]||{},w=g?g.w:d.w??a.ws?.[i]??a.ws?.at(-1)??a.w??'',r=g?g.r:d.r??'';
       const f=(t,v,l,ph)=>`<div class="num"><button data-b="-1" aria-label="Less">−</button><input id="${t}-${x}-${i}" data-t="${t}" inputmode="decimal" autocomplete="off" value="${E(v)}" placeholder="${ph}" aria-label="${l}, set ${i+1}"><button data-b="1" aria-label="More">+</button></div>`;
       rows+=`<div class="set${g?' on':''}" data-x="${x}" data-i="${i}"><span>${i+1}</span>${f('w',w,'Weight','lb')}${f('r',r,'Reps',lo+'–'+hi)}<button class="log" aria-pressed="${!!g}">${g?'Done':'Log'}</button></div>`}
     return`<section class="ex" data-x="${x}"><div class="top"><h2>${E(nm||n)}</h2><button data-swap="${x}">Swap</button></div>
-<p class="goal">${c} sets of ${lo}–${hi}, rest ${rest<120?rest+' sec':rest/60+' min'}</p>${a.l?`<p class="goal">${E(a.l)}</p>`:''}<p class="tip">${E(a.t)}</p>
+<p class="goal">${c} sets of ${lo}–${hi}, rest ${rest<120?rest+' sec':rest/60+' min'}</p>${a.l?`<p class="goal">Last time, ${E(a.l)}</p>`:''}<p class="tip">${E(a.t)}</p>${a.up!=null&&Object.keys(got).length<k?`<button class="plain up" data-up="${a.up}">Go up to ${a.up} lb</button>`:''}
 ${swap===x?`<form class="swap" data-x="${x}"><input class="txt" id="swapname" maxlength="60" value="${E(nm)}" placeholder="What are you doing instead?" aria-label="Replacement exercise"><button class="plain">Save</button></form>`:''}${rows}
 <button data-add="${x}" style="color:var(--soft);text-decoration:underline;margin-top:4px">Add a set</button></section>`}).join('');head()}
 
@@ -232,6 +238,7 @@ $('list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
   else if(b.classList.contains('log')){if(row.classList.contains('on')){clearTimeout(row.t);let[id,s]=cur();s=copy(s);const x=row.dataset.x,i=row.dataset.i,g=s.sets[x][i];delete s.sets[x][i];draft[day+'|'+x+'|'+i]={w:g.w,r:g.r};put('draft',draft);
       if(!Object.values(s.sets).some(v=>Object.keys(v).length)){save('sessions/'+id,null);open=null}else save('sessions/'+id,s);mark(row,false);shards(b,true)}
     else if(logSet(row)){mark(row,true);shards(b);row.classList.remove('zap');void row.offsetWidth;row.classList.add('zap')}head()}
+  else if(b.dataset.up){for(const n of b.parentElement.querySelectorAll('.set:not(.on)')){const j=n.querySelector('[data-t=w]'),k=day+'|'+n.dataset.x+'|'+n.dataset.i;j.value=b.dataset.up;draft[k]={...draft[k],w:b.dataset.up}}put('draft',draft);b.hidden=true}
   else if(b.dataset.swap){swap=swap===b.dataset.swap?null:b.dataset.swap;lift();if(swap)$('swapname').focus()}
   else if(b.dataset.add){const x=b.dataset.add;draft[day+'|'+x+'|n']=b.parentElement.querySelectorAll('.set').length+1;put('draft',draft);lift()}});
 $('days').addEventListener('click',e=>{const d=e.target.closest('button')?.dataset.d;if(d){day=d;open=null;swap=null;lift();enter()}});
@@ -283,6 +290,9 @@ function shards(el,fall){if(still.matches)return;const b=el.getBoundingClientRec
 let dec=0;function enter(){const h=document.querySelector('header'),t=$('title'),full=plan()?.n;stir();if(still.matches||!full)return;h.classList.remove('scan');void h.offsetWidth;h.classList.add('scan');clearInterval(dec);let i=0;t.setAttribute('aria-label',full);dec=setInterval(()=>{i+=.5;t.textContent=[...full].map((c,k)=>k<i?c:'01/<>[]='[Math.floor(Math.random()*8)]).join('');if(i>=full.length){t.textContent=full;clearInterval(dec)}},45)}
 function win(s){const a=Object.values(s.sets).flatMap(v=>Object.values(v)),lb=a.reduce((n,x)=>n+x.w*x.r,0),w=$('win');$('wtitle').textContent=(P.find(p=>p.id===s.day)?.n||'Workout')+' complete';$('wstat').textContent=a.length+(a.length===1?' set, ':' sets, ')+Math.round(lb).toLocaleString()+' lb logged';const c=plans(),t=today();let n='';for(let i=1;i<15&&!n;i++){const d=plus(t,i),x=on(d,c);if(x)n='Next: '+P.find(p=>p.id===x).n+', '+nice(d)}$('wnext').textContent=n;document.documentElement.style.setProperty('--day',P.find(p=>p.id===s.day)?.c);w.hidden=false;$('wok').focus()}
 $('wok').addEventListener('click',()=>{$('win').hidden=true;head()});
+// when the date changes, drop numbers typed but never logged and move to that day's workout
+let seen=get('seen','');function roll(){const t=today();if(t===seen)return;if(active()||open||!calm())return;seen=t;put('seen',t);draft={};put('draft',draft);wk=null;const was=day;day=nextDay();if(was!=null)show()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&P.length)roll()});setInterval(()=>P.length&&!document.hidden&&(roll(),view==='lift'&&head()),30000);
 // rest timer
 let ac=null;const beep=()=>{try{for(const t of[0,.25,.5]){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;g.gain.value=.2;o.connect(g).connect(ac.destination);o.start(ac.currentTime+t);o.stop(ac.currentTime+t+.15)}}catch{}try{navigator.vibrate?.([200,100,200])}catch{}};
 let span=1;function rest(s){span=s||1;end=s?Date.now()+s*1000:0;put('end',end);if(s)try{ac??=new AudioContext;ac.resume()}catch{}tick()}
@@ -303,7 +313,7 @@ $('pick').addEventListener('change',async e=>{const f=e.target.files[0];e.target
 // keep the screen on while you train, so the rest timer can beep
 let lock=null;const wake=async()=>{try{if(!lock||lock.released)lock=await navigator.wakeLock.request('screen')}catch{}};
 $('v-lift').addEventListener('click',wake);$('idle').addEventListener('click',wake);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&lock)wake()});
-if(P.length){day=nextDay();show();tick();enter()}else{for(const i of['bar','v-lift','v-weight','v-hist','v-plan','dock','days'])$(i).hidden=true;$('sub').textContent='Load your plan file to start.';$('setup').hidden=false;$('first').addEventListener('click',()=>$('pick').click())}
+if(P.length){roll();day=nextDay();show();tick();enter()}else{for(const i of['bar','v-lift','v-weight','v-hist','v-plan','dock','days'])$(i).hidden=true;$('sub').textContent='Load your plan file to start.';$('setup').hidden=false;$('first').addEventListener('click',()=>$('pick').click())}
 navigator.storage?.persist?.().catch(()=>{});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
